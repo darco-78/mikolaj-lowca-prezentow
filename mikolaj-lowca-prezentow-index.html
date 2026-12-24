@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123b43"><meta name="description" content="Świąteczna gra rodzinna – pomóż Mikołajowi łapać prezenty i rywalizuj w rankingu!">
+<title>Mikołaj – Rodzinny Łowca Prezentów</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#245c5b,#0c2636 70%);color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;display:flex;justify-content:center;padding:16px}
+main{width:min(100%,560px);display:flex;flex-direction:column;gap:11px}.head{text-align:center}.head h1{font-size:clamp(24px,6vw,34px);margin:3px 0}.head p{margin:0;color:#d4e8df;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.stat{background:#ffffff13;border:1px solid #ffffff25;border-radius:12px;text-align:center;padding:8px 3px}.stat small{display:block;color:#c5ddd7;font-size:11px}.stat strong{font-size:clamp(16px,4vw,21px)}
+.stage{position:relative;border:2px solid #b9d6c5;border-radius:17px;overflow:hidden;box-shadow:0 12px 35px #0006;background:#102e3b}canvas{display:block;width:100%;height:auto;touch-action:none}
+.overlay{position:absolute;inset:0;background:#061b25df;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px}.panel{background:#174542;border:1px solid #9ab99c;border-radius:18px;padding:20px;max-width:330px;width:100%;box-shadow:0 10px 30px #0006}.panel .emoji{font-size:48px}.panel h2{font-size:24px;margin:5px 0}.panel p{font-size:13px;color:#e2eee8;line-height:1.45}
+input{width:100%;padding:12px;border-radius:10px;border:1px solid #b9d6c5;background:#fff;color:#152d2d;font:inherit;margin:7px 0 10px}
+button{border:0;border-radius:12px;padding:11px 15px;font-weight:800;font-size:14px;cursor:pointer}.primary{background:#d52f3b;color:white}.secondary,.controls button{background:#ffffff16;border:1px solid #ffffff45;color:white}
+.controls{display:flex;justify-content:center;gap:14px}.controls button{width:85px;font-size:24px;padding:9px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.hint{font-size:12px;color:#c5ddd7}.foot{text-align:center;color:#c5ddd7;font-size:12px;line-height:1.5}
+.ranking{background:#ffffff12;border:1px solid #ffffff30;border-radius:15px;padding:13px}.ranking h2{font-size:19px;margin:0 0 8px}.ranking ol{margin:0;padding:0;list-style:none}.ranking li{display:flex;gap:9px;align-items:center;padding:7px 2px;border-top:1px solid #ffffff20;font-size:14px}.ranking li:first-child{border-top:0}.ranknum{width:25px;font-weight:900}.rankname{flex:1;overflow-wrap:anywhere}.rankscore{font-weight:800;font-variant-numeric:tabular-nums}.muted{color:#c5ddd7;font-size:12px}.status{font-size:12px;color:#c5ddd7;text-align:center;min-height:17px}
+@media(min-width:650px){body{padding:24px}}
+</style>
+</head>
+<body><main>
+<header class="head"><h1>🎅 Mikołaj – Łowca Prezentów 🎁</h1><p>Złap jak najwięcej paczek i zostań rodzinnym mistrzem!</p></header>
+<section class="stats" aria-live="polite">
+<div class="stat"><small>PUNKTY</small><strong id="score">0</strong></div><div class="stat"><small>ŻYCIA</small><strong id="lives">❤️❤️❤️</strong></div><div class="stat"><small>POZIOM</small><strong id="level">1</strong></div><div class="stat"><small>TWÓJ REKORD</small><strong id="best">0</strong></div>
+</section>
+<div class="stage"><canvas id="game" width="600" height="660" aria-label="Plansza gry"></canvas>
+<div class="overlay" id="overlay"><div class="panel"><div class="emoji">🎅🎁</div><h2 id="overlayTitle">Rodzinny Łowca Prezentów</h2><p id="overlayText">Wpisz imię lub pseudonim. Wyniki zapisują się we wspólnym rankingu rodzinnym. Nie potrzebujesz konta ani hasła.</p><input id="playerName" maxlength="18" autocomplete="nickname" placeholder="Twoje imię lub pseudonim"><button class="primary" id="start">🎄 ZACZYNAMY!</button><p class="muted" id="loginStatus">Łączenie z rankingiem…</p></div></div></div>
+<div class="controls"><button id="left" aria-label="W lewo">◀</button><button id="right" aria-label="W prawo">▶</button></div>
+<div class="row"><span class="hint">Sterowanie: strzałki, przyciski lub przesuwanie palcem.</span><button class="secondary" id="pause">Ⅱ Pauza</button></div>
+<section class="ranking"><div class="row"><h2>🏆 Rodzinny ranking TOP 10</h2><span class="muted" id="rankStatus">Ładowanie…</span></div><ol id="rankingList"><li class="muted">Pobieranie wyników…</li></ol></section>
+<div class="status" id="gameStatus" aria-live="polite"></div>
+<div class="foot">Każda paczka: +10 pkt. Dodatkowe życie co 100 punktów.<br>Ranking pokazuje najlepszy wynik każdej osoby.</div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script>
+(()=>{
+const firebaseConfig={apiKey:"AIzaSyCWFs1b7gu3-yMo-4hD6siCC8Xq2dnCJw",authDomain:"rodzinny-dashboard-b37e8.firebaseapp.com",databaseURL:"https://rodzinny-dashboard-b37e8-default-rtdb.europe-west1.firebasedatabase.app",projectId:"rodzinny-dashboard-b37e8",storageBucket:"rodzinny-dashboard-b37e8.firebasestorage.app",messagingSenderId:"177996161323",appId:"1:177996161323:web:e8b73ecd286cf9b6b9256e"};
+const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('2d');
+const W=600,H=660;let score=0,lives=3,level=1,best=0,player=300,items=[],sparks=[],running=false,paused=false,raf=0,last=0,spawn=0,keys={left:false,right:false},earned=0,uid=null,db=null,playerName='',authReady=false;
+const path='santaGiftGame/players';
+function setLogin(s){$('loginStatus').textContent=s}
+function safeName(s){return String(s||'').trim().replace(/\s+/g,' ').slice(0,18)}
+function initFirebase(){
+ try{
+ if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+ const auth=firebase.auth();db=firebase.database();
+ auth.onAuthStateChanged(user=>{if(user){uid=user.uid;authReady=true;setLogin('Połączono z rankingiem rodzinnym ✓');loadRanking()}});
+ auth.signInAnonymously().catch(e=>{console.error(e);setLogin('Nie udało się połączyć. Sprawdź konfigurację Firebase.')});
+ }catch(e){console.error(e);setLogin('Błąd konfiguracji Firebase.')}
+}
+function loadRanking(){
+ if(!db)return;
+ db.ref(path).orderByChild('bestScore').limitToLast(10).on('value',snap=>{
+ const rows=[];snap.forEach(c=>rows.push({name:c.val().name||'Gracz',score:Number(c.val().bestScore)||0,games:Number(c.val().gamesPlayed)||0,uid:c.key}));
+ rows.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'pl'));
+ const list=$('rankingList');list.innerHTML='';
+ if(!rows.length){list.innerHTML='<li class="muted">Jeszcze nie ma wyników. Zagraj jako pierwszy!</li>'}
+ rows.forEach((r,i)=>{const li=document.createElement('li');const n=document.createElement('span');n.className='ranknum';n.textContent=['🥇','🥈','🥉'][i]||`${i+1}.`;const name=document.createElement('span');name.className='rankname';name.textContent=r.name+(r.uid===uid?' (Ty)':'');const pts=document.createElement('span');pts.className='rankscore';pts.textContent=r.score+' pkt';li.append(n,name,pts);list.appendChild(li)});
+ $('rankStatus').textContent='Na żywo';const me=uid&&rows.find(r=>r.uid===uid);if(me){best=me.score;$('best').textContent=best}
+ },e=>{$('rankStatus').textContent='Brak dostępu';console.error(e)});
+}
+async function saveResult(){
+ if(!uid||!db||!playerName)return;
+ const ref=db.ref(path+'/'+uid);
+ try{
+ await ref.transaction(current=>{
+ const old=current||{name:playerName,bestScore:0,gamesPlayed:0};
+ return {name:playerName,bestScore:Math.max(Number(old.bestScore)||0,score),gamesPlayed:(Number(old.gamesPlayed)||0)+1,updatedAt:firebase.database.ServerValue.TIMESTAMP};
+ });
+ $('gameStatus').textContent='Wynik zapisany w rodzinnym rankingu ✓';
+ }catch(e){$('gameStatus').textContent='Nie udało się zapisać wyniku. Sprawdź połączenie.';console.error(e)}
+}
+function stats(){$('score').textContent=score;$('lives').textContent='❤️'.repeat(Math.max(0,lives))+'🖤'.repeat(3-lives);$('level').textContent=level;$('best').textContent=best}
+function background(){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#102b43');g.addColorStop(.68,'#174d47');g.addColorStop(1,'#0c2930');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);for(let i=0;i<95;i++){let x=(i*137+31)%W,y=(i*97+19)%H;ctx.fillStyle=`rgba(255,255,255,${.18+(i%3)*.13})`;ctx.beginPath();ctx.arc(x,y,1.5,0,Math.PI*2);ctx.fill()}ctx.fillStyle='#153b31';ctx.fillRect(0,570,W,90);for(let x=10;x<W;x+=75){ctx.fillStyle='#d9e7dc';ctx.beginPath();ctx.arc(x,584,3,0,Math.PI*2);ctx.fill()}for(let x=30;x<W;x+=115){ctx.fillStyle='#16452f';ctx.beginPath();ctx.moveTo(x,570);ctx.lineTo(x-25,620);ctx.lineTo(x+25,620);ctx.fill();ctx.fillStyle='#d8e6e2';ctx.fillRect(x-2,610,4,9)}}
+function santa(){ctx.save();ctx.translate(player,535);ctx.textAlign='center';ctx.font='65px system-ui';ctx.fillText('🎅',0,10);ctx.restore()}
+function drawItem(o){ctx.save();ctx.translate(o.x,o.y);ctx.rotate(Math.sin(o.phase)*.1);ctx.fillStyle=o.color;ctx.fillRect(-15,-15,30,30);ctx.fillStyle='#fff0c8';ctx.fillRect(-4,-15,8,30);ctx.fillRect(-15,-4,30,8);ctx.fillStyle='#f8d77b';ctx.beginPath();ctx.arc(0,-16,6,0,Math.PI*2);ctx.fill();ctx.restore()}
+function spawnItem(){let colors=['#c52e3e','#2776b9','#e2a62c','#2d9a64','#9851b5'];items.push({x:35+Math.random()*530,y:-25,speed:125+Math.random()*65+level*24,color:colors[Math.floor(Math.random()*colors.length)],phase:Math.random()*7})}
+function burst(x,y){for(let i=0;i<9;i++)sparks.push({x,y,vx:-100+Math.random()*200,vy:-130+Math.random()*160,life:.55,color:['#ffdf75','#f4f4e9','#d9434a'][i%3]})}
+function frame(t){if(!running||paused)return;let dt=Math.min((t-last)/1000,.04);last=t;level=1+Math.floor(score/100);background();spawn-=dt;if(spawn<=0){spawnItem();spawn=Math.max(.24,1.05-level*.075)}if(keys.left)player-=340*dt;if(keys.right)player+=340*dt;player=Math.max(45,Math.min(555,player));for(let i=items.length-1;i>=0;i--){let o=items[i];o.y+=(o.speed+level*18)*dt;o.phase+=dt*3;if(o.y>490&&o.y<560&&Math.abs(o.x-player)<48){score+=10;burst(o.x,o.y);items.splice(i,1);let threshold=Math.floor(score/100);if(threshold>earned){lives++;earned=threshold}continue}if(o.y>590){items.splice(i,1);lives--;if(lives<=0){end();return}}}for(let i=sparks.length-1;i>=0;i--){let p=sparks[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=230*dt;p.life-=dt;if(p.life<=0)sparks.splice(i,1);else{ctx.globalAlpha=Math.max(0,p.life*2);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,5,5);ctx.globalAlpha=1}}items.forEach(drawItem);santa();ctx.fillStyle='#ffe59a';ctx.font='bold 20px system-ui';ctx.textAlign='left';ctx.fillText('★ '+score,25,38);stats();raf=requestAnimationFrame(frame)}
+function show(title,message,button){$('overlayTitle').textContent=title;$('overlayText').textContent=message;$('start').textContent=button;$('overlay').style.display='flex'}
+async function start(){playerName=safeName($('playerName').value);if(!playerName){setLogin('Wpisz najpierw imię lub pseudonim.');$('playerName').focus();return}if(!authReady){setLogin('Chwilka – łączę z rankingiem. Spróbuj za moment.');return}cancelAnimationFrame(raf);score=0;lives=3;level=1;earned=0;player=300;items=[];sparks=[];spawn=.5;keys={left:false,right:false};running=true;paused=false;$('overlay').style.display='none';$('pause').textContent='Ⅱ Pauza';$('gameStatus').textContent='Powodzenia, '+playerName+'!';last=performance.now();stats();raf=requestAnimationFrame(frame)}
+async function end(){running=false;cancelAnimationFrame(raf);show('KONIEC GRY!',`${playerName}, zebrałeś ${score} punktów i dotarłeś do poziomu ${level}. Twój wynik jest zapisywany w rankingu.`,'🔄 ZAGRAJ PONOWNIE');await saveResult()}
+function pause(){if(!running)return;paused=!paused;$('pause').textContent=paused?'▶ Wznów':'Ⅱ Pauza';if(paused){cancelAnimationFrame(raf);show('PAUZA','Mikołaj odpoczywa. Gotowy do dalszego zbierania?','▶ WRACAMY DO GRY')}else{$('overlay').style.display='none';last=performance.now();raf=requestAnimationFrame(frame)}}
+$('start').addEventListener('click',()=>{if(paused){paused=false;$('overlay').style.display='none';$('pause').textContent='Ⅱ Pauza';last=performance.now();raf=requestAnimationFrame(frame)}else start()});$('pause').addEventListener('click',pause);
+function bind(id,key){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[key]=false))}bind('left','left');bind('right','right');
+window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){keys[e.key==='ArrowLeft'?'left':'right']=true;e.preventDefault()}if(e.key===' '&&running){e.preventDefault();pause()}});window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.left=false;if(e.key==='ArrowRight')keys.right=false});
+function move(e){let r=canvas.getBoundingClientRect();player=Math.max(45,Math.min(555,(e.clientX-r.left)/r.width*W))}canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);move(e)});canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')move(e)});
+background();santa();stats();initFirebase();
+})();
+</script></body></html>
